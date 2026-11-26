@@ -1,0 +1,197 @@
+name: CD - Deploy to Vertex AI Agent Engine
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      agent_id:
+        description: "Existing Agent Engine ID to update (optional)"
+        required: false
+        type: string
+
+env:
+  PYTHON_VERSION: "3.11"
+  GCP_REGION: "us-central1"
+
+jobs:
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')
+    environment: staging
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "uv"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_STAGING }}
+          token_format: "access_token"
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID_STAGING }}
+          install_components: "beta"
+
+      - name: Deploy to Vertex AI Agent Engine (Staging)
+        id: deploy
+        run: |
+          uv run python deployment/deploy.py \
+            --project ${{ secrets.GCP_PROJECT_ID_STAGING }} \
+            --region ${{ env.GCP_REGION }} \
+            --staging-bucket ${{ secrets.GCP_STAGING_BUCKET }} \
+            --service-account ${{ secrets.GCP_AGENT_SA_STAGING }} \
+            ${{ github.event.inputs.agent_id && format('--update {0}', github.event.inputs.agent_id) || '' }}
+
+      - name: Extract Agent ID
+        id: extract
+        run: |
+          RESOURCE="${{ steps.deploy.outputs.resource_name }}"
+          AGENT_ID=$(echo "$RESOURCE" | sed 's/.*\/\([^\/]*\)$/\1/')
+          echo "agent_id=$AGENT_ID" >> $GITHUB_OUTPUT
+          echo "resource_name=$RESOURCE" >> $GITHUB_OUTPUT
+
+      - name: Test Deployment
+        run: |
+          uv run python -c "
+          from vertexai import agent_engines
+          import vertexai
+          vertexai.init(project='${{ secrets.GCP_PROJECT_ID_STAGING }}', location='${{ env.GCP_REGION }}')
+          agent = agent_engines.get('${{ steps.extract.outputs.resource_name }}')
+          session = agent.create_session(user_id='ci-test')
+          response = list(agent.stream_query(user_id='ci-test', session_id=session['id'], message='你好，測試部署'))
+          print('✅ Deployment test passed')
+          "
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          body: |
+            ## IT ServiceDesk Agent ${{ github.ref_name }}
+
+            ### Deployment
+            - **Environment**: Staging
+            - **Agent Engine**: `${{ steps.extract.outputs.resource_name }}`
+            - **Agent ID**: `${{ steps.extract.outputs.agent_id }}`
+
+            ### Changes
+            See commit history for details.
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    needs: deploy-staging
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "uv"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_PROD }}
+          token_format: "access_token"
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID_PROD }}
+          install_components: "beta"
+
+      - name: Deploy to Vertex AI Agent Engine (Production)
+        id: deploy
+        run: |
+          uv run python deployment/deploy.py \
+            --project ${{ secrets.GCP_PROJECT_ID_PROD }} \
+            --region ${{ env.GCP_REGION }} \
+            --staging-bucket ${{ secrets.GCP_STAGING_BUCKET }} \
+            --service-account ${{ secrets.GCP_AGENT_SA_PROD }} \
+            ${{ github.event.inputs.agent_id && format('--update {0}', github.event.inputs.agent_id) || '' }}
+
+      - name: Extract Agent ID
+        id: extract
+        run: |
+          RESOURCE="${{ steps.deploy.outputs.resource_name }}"
+          AGENT_ID=$(echo "$RESOURCE" | sed 's/.*\/\([^\/]*\)$/\1/')
+          echo "agent_id=$AGENT_ID" >> $GITHUB_OUTPUT
+          echo "resource_name=$RESOURCE" >> $GITHUB_OUTPUT
+
+      - name: Smoke Test Production
+        run: |
+          uv run python -c "
+          from vertexai import agent_engines
+          import vertexai
+          vertexai.init(project='${{ secrets.GCP_PROJECT_ID_PROD }}', location='${{ env.GCP_REGION }}')
+          agent = agent_engines.get('${{ steps.extract.outputs.resource_name }}')
+          session = agent.create_session(user_id='smoke-test')
+          response = list(agent.stream_query(user_id='smoke-test', session_id=session['id'], message='建立一個測試工單'))
+          print('✅ Production smoke test passed')
+          "
+
+      - name: Notify Deployment
+        if: always()
+        run: |
+          STATUS="${{ job.status }}"
+          echo "## Deployment ${{ github.job }} - $STATUS" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | Production |" >> $GITHUB_STEP_SUMMARY
+          echo "| Agent Resource | ${{ steps.extract.outputs.resource_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Agent ID | ${{ steps.extract.outputs.agent_id }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Triggered by | ${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY

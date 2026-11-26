@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}{{ ticket.ticket_number }} - {{ ticket.title }} - IT ServiceDesk{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <!-- 工單主資訊 -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">{{ ticket.title }}</h4>
+                <span class="badge bg-primary fs-6">{{ ticket.ticket_number }}</span>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>狀態：</strong>
+                        {% set status_cls = {'open': 'badge-status-open', 'in_progress': 'badge-status-in_progress', 'pending_user': 'badge-status-pending_user', 'pending_vendor': 'badge-status-pending_vendor', 'resolved': 'badge-status-resolved', 'closed': 'badge-status-closed', 'cancelled': 'badge-status-cancelled'}.get(ticket.status, 'bg-secondary') %}
+                        {% set status_label = {'open': '待處理', 'in_progress': '處理中', 'pending_user': '等待用戶', 'pending_vendor': '等待廠商', 'resolved': '已解決', 'closed': '已關閉', 'cancelled': '已取消'}.get(ticket.status, ticket.status) %}
+                        <span class="badge ms-2 {{ status_cls }}">{{ status_label }}</span>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>優先級：</strong>
+                        {% set priority_cls = {'low': 'badge-priority-low', 'medium': 'badge-priority-medium', 'high': 'badge-priority-high', 'critical': 'badge-priority-critical'}.get(ticket.priority, 'bg-secondary') %}
+                        {% set priority_label = {'low': '低', 'medium': '中', 'high': '高', 'critical': '緊急'}.get(ticket.priority, ticket.priority) %}
+                        <span class="badge ms-2 {{ priority_cls }}">{{ priority_label }}</span>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>類別：</strong>
+                        <span class="badge bg-secondary ms-2">{{ ticket.category }}</span>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>來源：</strong>
+                        <span class="badge bg-info ms-2">{{ ticket.source }}</span>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>請求者：</strong>
+                        <div>{{ ticket.requester_name or '—' }} ({{ ticket.requester_email }})</div>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>指派人員：</strong>
+                        <div>{{ ticket.assignee_email or '<span class="text-muted">未指派</span>'|safe }}</div>
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>建立時間：</strong>
+                        <div><span class="local-time" data-utc="{{ ticket.created_at }}"></span></div>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>更新時間：</strong>
+                        <div><span class="local-time" data-utc="{{ ticket.updated_at }}"></span></div>
+                    </div>
+                </div>
+                {% if ticket.resolved_at %}
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>解決時間：</strong>
+                        <div><span class="local-time" data-utc="{{ ticket.resolved_at }}"></span></div>
+                    </div>
+                </div>
+                {% endif %}
+                {% if ticket.tags %}
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <strong>標籤：</strong>
+                        <div class="mt-1">
+                            {% for tag in ticket.tags %}
+                            <span class="badge bg-light text-dark me-1">{{ tag }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <hr>
+
+                <div>
+                    <strong>詳細描述：</strong>
+                    <div class="mt-2 p-3 bg-light rounded" style="white-space: pre-wrap;">{{ ticket.description }}</div>
+                </div>
+
+                {% if ticket.resolution %}
+                <hr>
+                <div class="alert alert-success">
+                    <strong>解決方案：</strong>
+                    <div class="mt-2">{{ ticket.resolution }}</div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- 狀態更新按鈕 -->
+            {% if ticket.status not in ['resolved', 'closed', 'cancelled'] %}
+            <div class="card-footer bg-light">
+                <form id="statusForm" class="d-flex flex-wrap gap-2 align-items-center">
+                    <label class="fw-bold me-2">變更狀態：</label>
+                    <select name="status" class="form-select form-select-sm" style="width: auto;">
+                        <option value="in_progress" {% if ticket.status == 'open' %}selected{% endif %}>處理中</option>
+                        <option value="pending_user">等待用戶</option>
+                        <option value="pending_vendor">等待廠商</option>
+                        <option value="resolved">已解決</option>
+                        <option value="cancelled">取消</option>
+                    </select>
+                    <div id="resolutionField" class="d-none flex-grow-1" style="max-width: 300px;">
+                        <input type="text" name="resolution" class="form-control form-control-sm" placeholder="解決方案 (解決時必填)">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i> 更新</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 歷程記錄 -->
+        {% if history %}
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>歷程記錄</h5></div>
+            <div class="card-body p-0">
+                <div class="timeline">
+                    {% for entry in history %}
+                    <div class="timeline-item">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <div class="d-flex justify-content-between">
+                                <strong>{{ entry.changed_field }}</strong>
+                                <small class="text-muted"><span class="local-time" data-utc="{{ entry.changed_at }}"></span></small>
+                            </div>
+                            <div class="text-muted small">
+                                {% if entry.old_value is not none and entry.new_value is not none %}
+                                {{ entry.old_value }} → {{ entry.new_value }}
+                                {% elif entry.new_value is not none %}
+                                設為：{{ entry.new_value }}
+                                {% else %}
+                                {{ entry.changed_field }}
+                                {% endif %}
+                                {% if entry.changed_by %}（由 {{ entry.changed_by }}）{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 留言區 -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-chat-dots me-2"></i>留言紀錄</h5></div>
+            <div class="card-body">
+                <div id="commentsList">
+                    {% for comment in comments %}
+                    <div class="comment mb-3 p-3 border rounded {% if comment.internal %}bg-light border-warning{% endif %}">
+                        <div class="d-flex justify-content-between mb-1">
+                            <strong>{{ comment.author_email }}</strong>
+                            <small class="text-muted"><span class="local-time" data-utc="{{ comment.created_at }}"></span></small>
+                        </div>
+                        {% if comment.internal %}
+                        <span class="badge bg-warning text-dark mb-2">內部備忘</span>
+                        {% endif %}
+                        <div style="white-space: pre-wrap;">{{ comment.comment }}</div>
+                    </div>
+                    {% endfor %}
+                    {% if not comments %}
+                    <p class="text-muted text-center py-3">尚無留言</p>
+                    {% endif %}
+                </div>
+
+                <hr>
+
+                <form id="commentForm" class="mt-3">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <input type="email" name="author_email" class="form-control form-control-sm" placeholder="您的信箱" required>
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="internal" id="internalComment">
+                                <label class="form-check-label small" for="internalComment">內部備忘</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <textarea name="comment" class="form-control" rows="3" placeholder="輸入留言..." required></textarea>
+                    </div>
+                    <div class="mt-2 text-end">
+                        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-send me-1"></i> 送出留言</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 側邊欄：快速操作 -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm sticky-top" style="top: 90px;">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-lightning me-2"></i>快速操作</h5></div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="/" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> 返回列表</a>
+                    <a href="/tickets/new" class="btn btn-outline-success"><i class="bi bi-plus me-1"></i> 建立新工單</a>
+                    <button class="btn btn-outline-info" onclick="printTicket()"><i class="bi bi-printer me-1"></i> 列印工單</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-3">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>工單資訊</h5></div>
+            <div class="card-body">
+                <table class="table table-sm table-borderless mb-0">
+                    <tr><th>ID</th><td><code>{{ ticket.id }}</code></td></tr>
+                    <tr><th>工單號</th><td>{{ ticket.ticket_number }}</td></tr>
+                    <tr><th>建立時間</th><td><span class="local-time" data-utc="{{ ticket.created_at }}"></span></td></tr>
+                    <tr><th>最後更新</th><td><span class="local-time" data-utc="{{ ticket.updated_at }}"></span></td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.timeline { position: relative; padding-left: 30px; }
+.timeline::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 2px; background: #dee2e6; }
+.timeline-item { position: relative; padding-bottom: 20px; }
+.timeline-marker { position: absolute; left: -30px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #0d6efd; border: 2px solid white; box-shadow: 0 0 0 2px #dee2e6; }
+.timeline-content { padding-left: 10px; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 狀態更新表單
+    const statusForm = document.getElementById('statusForm');
+    const resolutionField = document.getElementById('resolutionField');
+    const statusSelect = statusForm?.querySelector('select[name="status"]');
+
+    if (statusSelect) {
+        statusSelect.addEventListener('change', function() {
+            resolutionField.classList.toggle('d-none', this.value !== 'resolved');
+        });
+    }
+
+    if (statusForm) {
+        statusForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const data = Object.fromEntries(formData);
+            if (data.status === 'resolved' && !data.resolution?.trim()) {
+                alert('解決工單時必須填寫解決方案');
+                return;
+            }
+            try {
+                const resp = await fetch(`/tickets/{{ ticket.id }}/status`, {
+                    method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: new URLSearchParams(data)
+                });
+                const result = await resp.json();
+                if (result.success) location.reload();
+                else alert('更新失敗：' + (result.error || '未知錯誤'));
+            } catch (err) { alert('錯誤：' + err.message); }
+        });
+    }
+
+    // 留言表單
+    const commentForm = document.getElementById('commentForm');
+    if (commentForm) {
+        commentForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const data = Object.fromEntries(formData);
+            data.internal = data.internal === 'on';
+            try {
+                const resp = await fetch(`/tickets/{{ ticket.id }}/comments`, {
+                    method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: new URLSearchParams(data)
+                });
+                const result = await resp.json();
+                if (result.success) location.reload();
+                else alert('留言失敗：' + (result.error || '未知錯誤'));
+            } catch (err) { alert('錯誤：' + err.message); }
+        });
+    }
+});
+
+function printTicket() { window.print(); }
+
+// 將 UTC 時間轉換為本地時間顯示
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.local-time[data-utc]').forEach(function(el) {
+        const utcStr = el.dataset.utc;
+        if (!utcStr) return;
+        try {
+            // 解析 ISO 格式 UTC 時間
+            const date = new Date(utcStr + (utcStr.endsWith('Z') ? '' : 'Z'));
+            if (!isNaN(date.getTime())) {
+                // 格式化為本地時間：YYYY-MM-DD HH:MM:SS
+                const pad = (n) => String(n).padStart(2, '0');
+                const localStr = date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' +
+                                 pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+                el.textContent = localStr;
+                el.title = 'UTC: ' + utcStr.replace('T', ' ').slice(0, 19);
+            } else {
+                el.textContent = utcStr.replace('T', ' ').slice(0, 19);
+            }
+        } catch (e) {
+            el.textContent = utcStr.replace('T', ' ').slice(0, 19);
+        }
+    });
+});
+</script>
+{% endblock %}

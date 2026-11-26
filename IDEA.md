@@ -1,0 +1,1 @@
+能相容於google ADK，糗透過github提交，主要功能是公司內IT HELPDESK AGENT製作規劃與使用

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}建立新工單 - IT ServiceDesk{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0"><i class="bi bi-plus-circle me-2"></i>建立新工單</h4>
+            </div>
+            <div class="card-body p-4">
+                {% if errors %}
+                <div class="alert alert-danger">
+                    <h5><i class="bi bi-exclamation-triangle me-2"></i> 請修正下列錯誤：</h5>
+                    <ul class="mb-0">
+                        {% for field, msg in errors.items() %}
+                        <li><strong>{{ field }}：</strong> {{ msg }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    <!-- 標題 -->
+                    <div class="mb-3">
+                        <label for="title" class="form-label fw-bold">標題 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control {% if errors.title %}is-invalid{% endif %}" id="title" name="title"
+                               value="{{ form_data.title or '' }}" placeholder="例如：筆電螢幕不亮、無法連線 VPN、Outlook 無法收發信"
+                               maxlength="200" required>
+                        {% if errors.title %}
+                        <div class="invalid-feedback">{{ errors.title }}</div>
+                        {% endif %}
+                        <div class="form-text">5-200 字元，簡潔描述問題核心</div>
+                    </div>
+
+                    <!-- 詳細描述 -->
+                    <div class="mb-3">
+                        <label for="description" class="form-label fw-bold">詳細描述 <span class="text-danger">*</span></label>
+                        <textarea class="form-control {% if errors.description %}is-invalid{% endif %}" id="description" name="description"
+                                  rows="6" placeholder="請詳細說明：
+1. 發生問題的具體情境
+2. 錯誤訊息/代碼/截圖描述
+3. 重現步驟
+4. 影響範圍（單一用戶/部門/全公司）
+5. 已嘗試的排查步驟" required>{{ form_data.description or '' }}</textarea>
+                        {% if errors.description %}
+                        <div class="invalid-feedback">{{ errors.description }}</div>
+                        {% endif %}
+                        <div class="form-text">10-10000 字元，越詳細工程師越能快速判斷</div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <!-- 請求者資訊 -->
+                    <h5 class="mb-3"><i class="bi bi-person-badge me-2"></i>請求者資訊</h5>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="requester_email" class="form-label fw-bold">請求者信箱 <span class="text-danger">*</span></label>
+                            <input type="email" class="form-control {% if errors.requester_email %}is-invalid{% endif %}" id="requester_email" name="requester_email"
+                                   value="{{ form_data.requester_email or '' }}" placeholder="user@company.com" required>
+                            {% if errors.requester_email %}
+                            <div class="invalid-feedback">{{ errors.requester_email }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="requester_name" class="form-label">請求者姓名</label>
+                            <input type="text" class="form-control" id="requester_name" name="requester_name"
+                                   value="{{ form_data.requester_name or '' }}" placeholder="張三">
+                        </div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <!-- 工單屬性 -->
+                    <h5 class="mb-3"><i class="bi bi-tags me-2"></i>工單屬性</h5>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="priority" class="form-label fw-bold">優先級</label>
+                            <select class="form-select" id="priority" name="priority">
+                                <option value="low" {% if form_data.priority == 'low' %}selected{% endif %}>低 - 一般諮詢、非緊急</option>
+                                <option value="medium" {% if form_data.priority == 'medium' or not form_data.priority %}selected{% endif %}>中 - 標準事件、影響單一用戶</option>
+                                <option value="high" {% if form_data.priority == 'high' %}selected{% endif %}>高 - 影響部門運作、需優先處理</option>
+                                <option value="critical" {% if form_data.priority == 'critical' %}selected{% endif %}>緊急 - 系統癱瘓、資安事件、全公司影響</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="category" class="form-label fw-bold">類別</label>
+                            <select class="form-select" id="category" name="category">
+                                <option value="hardware" {% if form_data.category == 'hardware' %}selected{% endif %}>硬體</option>
+                                <option value="software" {% if form_data.category == 'software' %}selected{% endif %}>軟體</option>
+                                <option value="network" {% if form_data.category == 'network' %}selected{% endif %}>網路</option>
+                                <option value="access" {% if form_data.category == 'access' %}selected{% endif %}>存取權限</option>
+                                <option value="email" {% if form_data.category == 'email' %}selected{% endif %}>郵件</option>
+                                <option value="security" {% if form_data.category == 'security' %}selected{% endif %}>安全</option>
+                                <option value="account" {% if form_data.category == 'account' %}selected{% endif %}>帳號</option>
+                                <option value="general" {% if form_data.category == 'general' or not form_data.category %}selected{% endif %}>一般</option>
+                                <option value="other" {% if form_data.category == 'other' %}selected{% endif %}>其他</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="assignee_email" class="form-label">指派人信箱 (可選)</label>
+                            <input type="email" class="form-control" id="assignee_email" name="assignee_email"
+                                   value="{{ form_data.assignee_email or '' }}" placeholder="engineer@company.com">
+                            <div class="form-text">留空由系統自動分派</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="tags" class="form-label">標籤 (可選)</label>
+                        <input type="text" class="form-control" id="tags" name="tags"
+                               value="{{ form_data.tags|join(', ') if form_data.tags is iterable and form_data.tags is not string else form_data.tags or '' }}"
+                               placeholder="硬體故障, 顯示問題, dell, latitude-5420">
+                        <div class="form-text">用逗號分隔，便於後續搜尋與分類統計</div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="/" class="btn btn-secondary"><i class="bi bi-x me-1"></i> 取消</a>
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="bi bi-send me-2"></i> 送出建立工單
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}工單列表 - IT ServiceDesk{% endblock %}
+
+{% block content %}
+<!-- 統計卡片 -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card border-primary h-100">
+            <div class="card-body text-center">
+                <h3 class="text-primary">{{ stats.open }}</h3>
+                <p class="mb-0 text-muted">待處理</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-warning h-100">
+            <div class="card-body text-center">
+                <h3 class="text-warning">{{ stats.in_progress }}</h3>
+                <p class="mb-0 text-muted">處理中</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-info h-100">
+            <div class="card-body text-center">
+                <h3 class="text-info">{{ stats.resolved }}</h3>
+                <p class="mb-0 text-muted">已解決</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-secondary h-100">
+            <div class="card-body text-center">
+                <h3 class="text-secondary">{{ stats.closed }}</h3>
+                <p class="mb-0 text-muted">已關閉</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 篩選與搜尋 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">關鍵字搜尋</label>
+                <input type="text" name="search" class="form-control" placeholder="標題、描述、請求者..." value="{{ filters.search }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">狀態</label>
+                <select name="status" class="form-select">
+                    <option value="">全部</option>
+                    <option value="open" {% if filters.status == 'open' %}selected{% endif %}>待處理</option>
+                    <option value="in_progress" {% if filters.status == 'in_progress' %}selected{% endif %}>處理中</option>
+                    <option value="pending_user" {% if filters.status == 'pending_user' %}selected{% endif %}>等待用戶</option>
+                    <option value="pending_vendor" {% if filters.status == 'pending_vendor' %}selected{% endif %}>等待廠商</option>
+                    <option value="resolved" {% if filters.status == 'resolved' %}selected{% endif %}>已解決</option>
+                    <option value="closed" {% if filters.status == 'closed' %}selected{% endif %}>已關閉</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">優先級</label>
+                <select name="priority" class="form-select">
+                    <option value="">全部</option>
+                    <option value="low" {% if filters.priority == 'low' %}selected{% endif %}>低</option>
+                    <option value="medium" {% if filters.priority == 'medium' %}selected{% endif %}>中</option>
+                    <option value="high" {% if filters.priority == 'high' %}selected{% endif %}>高</option>
+                    <option value="critical" {% if filters.priority == 'critical' %}selected{% endif %}>緊急</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">類別</label>
+                <select name="category" class="form-select">
+                    <option value="">全部</option>
+                    <option value="hardware" {% if filters.category == 'hardware' %}selected{% endif %}>硬體</option>
+                    <option value="software" {% if filters.category == 'software' %}selected{% endif %}>軟體</option>
+                    <option value="network" {% if filters.category == 'network' %}selected{% endif %}>網路</option>
+                    <option value="access" {% if filters.category == 'access' %}selected{% endif %}>存取權限</option>
+                    <option value="email" {% if filters.category == 'email' %}selected{% endif %}>郵件</option>
+                    <option value="security" {% if filters.category == 'security' %}selected{% endif %}>安全</option>
+                    <option value="account" {% if filters.category == 'account' %}selected{% endif %}>帳號</option>
+                    <option value="general" {% if filters.category == 'general' %}selected{% endif %}>一般</option>
+                    <option value="other" {% if filters.category == 'other' %}selected{% endif %}>其他</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel me-1"></i> 篩選</button>
+            </div>
+            <div class="col-md-1">
+                <a href="/tickets/new" class="btn btn-success w-100"><i class="bi bi-plus me-1"></i> 新增</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 工單列表 -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">工單列表 (共 {{ total }} 筆)</h5>
+        <small class="text-muted">第 {{ page }} / {{ total_pages }} 頁</small>
+    </div>
+    <div class="card-body p-0">
+        {% if tickets %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 120px;">工單號</th>
+                        <th>標題</th>
+                        <th style="width: 100px;">狀態</th>
+                        <th style="width: 90px;">優先級</th>
+                        <th style="width: 100px;">類別</th>
+                        <th style="width: 160px;">請求者</th>
+                        <th style="width: 140px;">建立時間</th>
+                        <th style="width: 80px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ticket in tickets %}
+                    <tr>
+                        <td><strong>{{ ticket.ticket_number }}</strong></td>
+                        <td>{{ ticket.title }}</td>
+                        <td>
+                            {% set status_cls = {'open': 'badge-status-open', 'in_progress': 'badge-status-in_progress', 'pending_user': 'badge-status-pending_user', 'pending_vendor': 'badge-status-pending_vendor', 'resolved': 'badge-status-resolved', 'closed': 'badge-status-closed', 'cancelled': 'badge-status-cancelled'}.get(ticket.status, 'bg-secondary') %}
+                            {% set status_label = {'open': '待處理', 'in_progress': '處理中', 'pending_user': '等待用戶', 'pending_vendor': '等待廠商', 'resolved': '已解決', 'closed': '已關閉', 'cancelled': '已取消'}.get(ticket.status, ticket.status) %}
+                            <span class="badge {{ status_cls }}">{{ status_label }}</span>
+                        </td>
+                        <td>
+                            {% set priority_cls = {'low': 'badge-priority-low', 'medium': 'badge-priority-medium', 'high': 'badge-priority-high', 'critical': 'badge-priority-critical'}.get(ticket.priority, 'bg-secondary') %}
+                            {% set priority_label = {'low': '低', 'medium': '中', 'high': '高', 'critical': '緊急'}.get(ticket.priority, ticket.priority) %}
+                            <span class="badge {{ priority_cls }}">{{ priority_label }}</span>
+                        </td>
+                        <td><span class="badge bg-secondary">{{ ticket.category }}</span></td>
+                        <td>{{ ticket.requester_name or '' }} ({{ ticket.requester_email }})</td>
+                        <td>{{ ticket.created_at[:16].replace('T', ' ') }}</td>
+                        <td>
+                            <a href="/tickets/{{ ticket.id }}" class="btn btn-sm btn-outline-primary">詳情</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分頁 -->
+        {% if total_pages > 1 %}
+        <nav class="px-3 py-2">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                {% if page > 1 %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page-1 }}&page_size={{ page_size }}&status={{ filters.status }}&priority={{ filters.priority }}&category={{ filters.category }}&search={{ filters.search }}">上一頁</a>
+                </li>
+                {% endif %}
+                {% for p in range(max(1, page-2), min(total_pages+1, page+3)) %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                    <a class="page-link" href="?page={{ p }}&page_size={{ page_size }}&status={{ filters.status }}&priority={{ filters.priority }}&category={{ filters.category }}&search={{ filters.search }}">{{ p }}</a>
+                </li>
+                {% endfor %}
+                {% if page < total_pages %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page+1 }}&page_size={{ page_size }}&status={{ filters.status }}&priority={{ filters.priority }}&category={{ filters.category }}&search={{ filters.search }}">下一頁</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-inbox display-1"></i>
+            <p class="mt-2">找不到符合條件的工單</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 自訂過濾器在 app.js 中註冊
+</script>
+{% endblock %}

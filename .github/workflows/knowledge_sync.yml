@@ -1,0 +1,113 @@
+name: Knowledge Base Sync
+
+on:
+  schedule:
+    # 每天凌晨 2 點執行
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      force_reset:
+        description: "Force reset vector store before ingestion"
+        type: boolean
+        default: false
+      source_paths:
+        description: "Comma-separated source paths (optional)"
+        required: false
+        type: string
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  sync-knowledge:
+    name: Sync Knowledge Base
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "uv"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_STAGING }}
+          token_format: "access_token"
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID_STAGING }}
+
+      - name: Run Knowledge Ingestion
+        id: ingest
+        run: |
+          SOURCE_ARGS=""
+          if [ -n "${{ github.event.inputs.source_paths }}" ]; then
+            IFS=',' read -ra PATHS <<< "${{ github.event.inputs.source_paths }}"
+            for p in "${PATHS[@]}"; do
+              SOURCE_ARGS="$SOURCE_ARGS --source $p"
+            done
+          fi
+
+          RESET_ARG=""
+          if [ "${{ github.event.inputs.force_reset }}" = "true" ]; then
+            RESET_ARG="--reset"
+          fi
+
+          uv run python -m knowledge.ingest $RESET_ARG $SOURCE_ARGS --log-level INFO
+
+      - name: Verify Vector Store
+        run: |
+          uv run python -c "
+          import asyncio
+          from knowledge import get_vector_store
+
+          async def verify():
+              store = get_vector_store()
+              await store.initialize()
+              stats = await store.get_stats()
+              print(f'Total documents: {stats[\"total_documents\"]}')
+              print(f'Categories: {stats[\"categories\"]}')
+              if stats['total_documents'] == 0:
+                  raise Exception('Vector store is empty after ingestion!')
+              print('✅ Vector store verification passed')
+
+          asyncio.run(verify())
+          "
+
+      - name: Upload Ingestion Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ingestion-logs
+          path: |
+            *.log
+            logs/
+          retention-days: 7
+
+      - name: Summary
+        run: |
+          echo "## Knowledge Base Sync Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Trigger | ${{ github.event_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Force Reset | ${{ github.event.inputs.force_reset || 'false' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Source Paths | ${{ github.event.inputs.source_paths || 'default' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Status | ${{ job.status }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Run ID | ${{ github.run_id }} |" >> $GITHUB_STEP_SUMMARY

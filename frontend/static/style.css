@@ -1,0 +1,79 @@
+/* IT ServiceDesk Frontend Styles */
+
+:root {
+    --primary: #0d6efd;
+    --primary-dark: #0b5ed7;
+    --success: #198754;
+    --warning: #ffc107;
+    --danger: #dc3545;
+    --info: #0dcaf0;
+    --light: #f8f9fa;
+    --dark: #212529;
+}
+
+body {
+    font-family: "Microsoft JhengHei", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #f5f7fa;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main { flex: 1; }
+
+.footer { margin-top: auto; }
+
+/* 卡片陰影 */
+.card { border: none; box-shadow: 0 2px 8px rgba(0,0,0,0.06); transition: box-shadow 0.2s; }
+.card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+
+/* 狀態徽章 */
+.badge-status-open { background-color: #0d6efd; }
+.badge-status-in_progress { background-color: #ffc107; color: #000; }
+.badge-status-pending_user { background-color: #6f42c1; }
+.badge-status-pending_vendor { background-color: #fd7e14; }
+.badge-status-resolved { background-color: #198754; }
+.badge-status-closed { background-color: #6c757d; }
+.badge-status-cancelled { background-color: #dc3545; }
+
+/* 優先級徽章 */
+.badge-priority-low { background-color: #6c757d; }
+.badge-priority-medium { background-color: #0d6efd; }
+.badge-priority-high { background-color: #fd7e14; }
+.badge-priority-critical { background-color: #dc3545; }
+
+/* 表格 */
+.table th { font-weight: 600; color: #495057; border-bottom: 2px solid #dee2e6; }
+.table td { vertical-align: middle; }
+.table-hover tbody tr:hover { background-color: rgba(13, 110, 253, 0.05); }
+
+/* 表單 */
+.form-control:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15); }
+.form-label { color: #343a40; }
+
+/* 側邊欄固定 */
+.sticky-top { z-index: 100; }
+
+/* 留言區 */
+.comment { transition: background-color 0.2s; }
+.comment:hover { background-color: #f8f9fa; }
+.comment.bg-light { border-left: 3px solid #ffc107; }
+
+/* 列印樣式 */
+@media print {
+    .navbar, .footer, .btn, .card-footer, #commentForm, .sticky-top { display: none !important; }
+    .card { box-shadow: none; border: 1px solid #dee2e6; }
+    body { background: white; }
+    main { padding: 0; }
+}
+
+/* 響應式 */
+@media (max-width: 768px) {
+    .table-responsive { font-size: 0.875rem; }
+    .card-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+    .d-flex.gap-2 { flex-wrap: wrap; }
+}
+
+/* 動畫 */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.card { animation: fadeIn 0.3s ease-out; }
